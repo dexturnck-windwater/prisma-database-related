@@ -1,0 +1,466 @@
+# Prisma + React + API Tutorial
+
+In this tutorial, we will create a simple project using React, Vite, Express, Prisma, and SQLite.
+
+We will create a simple Product API.
+
+Features:
+
+- Add products to the database.
+- Fetch all products from the database.
+- Display products using React.
+
+## 1. Create a New Project
+
+Open VS Code and open the terminal.
+
+Create the main project folder:
+
+```bash
+mkdir prisma_database_testing_use_with_api
+cd prisma_database_testing_use_with_api
+```
+
+## 2. Create React Project Using Vite
+
+Run:
+
+```bash
+npm create vite@latest frontend -- --template react
+```
+
+Enter the frontend folder:
+
+```bash
+cd frontend
+```
+
+Install dependencies:
+
+```bash
+npm install
+```
+
+Start React to check that it works:
+
+```bash
+npm run dev
+```
+
+Vite will provide a local URL, usually:
+
+```text
+http://localhost:5173
+```
+
+Stop the development server before continuing.
+
+Return to the main project folder:
+
+```bash
+cd ..
+```
+
+## 3. Create Backend Project
+
+Create a backend folder:
+
+```bash
+mkdir backend
+cd backend
+```
+
+Initialize Node.js:
+
+```bash
+npm init -y
+```
+
+Install the required packages:
+
+```bash
+npm install express dotenv @prisma/client@7 @prisma/adapter-better-sqlite3@7 better-sqlite3
+```
+
+Install Prisma CLI:
+
+```bash
+npm install -D prisma@7
+```
+
+## 4. Configure package.json
+
+Open `backend/package.json`.
+
+Add:
+
+```json
+"type": "module"
+```
+
+Change the scripts to:
+
+```json
+"scripts": {
+    "start": "node server.js"
+}
+```
+
+Keep the other existing properties.
+
+## 5. Initialize Prisma
+
+Inside the backend folder, run:
+
+```bash
+npx prisma init --datasource-provider sqlite
+```
+
+This creates the Prisma configuration files.
+
+## 6. Create Product Model
+
+Open `backend/prisma/schema.prisma`.
+
+Replace its contents with:
+
+```prisma
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Product {
+  id    Int    @id @default(autoincrement())
+  name  String
+  price Float
+}
+```
+
+The Product model describes the data stored in the database.
+
+- `id`: Unique product ID.
+- `name`: Product name.
+- `price`: Product price.
+- `@id`: Primary key.
+- `@default(autoincrement())`: Automatically generates an ID.
+
+## 7. Configure Database URL
+
+Open `backend/.env`.
+
+Set:
+
+```env
+DATABASE_URL="file:./dev.db"
+```
+
+SQLite stores the database in a local file.
+
+We don't need to install or open SQLite separately.
+
+## 8. Configure prisma.config.ts
+
+Open `backend/prisma.config.ts`.
+
+Replace its contents with:
+
+```typescript
+import "dotenv/config";
+import { defineConfig, env } from "prisma/config";
+
+export default defineConfig({
+    schema: "prisma/schema.prisma",
+
+    migrations: {
+        path: "prisma/migrations"
+    },
+
+    datasource: {
+        url: env("DATABASE_URL")
+    }
+});
+```
+
+## 9. Create the Database
+
+Inside the backend folder, run:
+
+```bash
+npx prisma migrate dev --name init
+```
+
+This creates the SQLite database and Product table.
+
+Next, generate Prisma Client:
+
+```bash
+npx prisma generate
+```
+
+## 10. Create the API Server
+
+Create `backend/server.js`.
+
+Add:
+
+```javascript
+import "dotenv/config";
+import express from "express";
+import cors from "cors";
+
+import { PrismaClient } from "./generated/prisma/client.js";
+import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+
+const app = express();
+
+app.use(cors());
+app.use(express.json());
+
+const adapter = new PrismaBetterSqlite3({
+    url: process.env.DATABASE_URL
+});
+
+const prisma = new PrismaClient({
+    adapter: adapter
+});
+
+// POST: Add Product
+app.post("/products", async (req, res) => {
+    try {
+        const { name, price } = req.body;
+
+        const product = await prisma.product.create({
+            data: {
+                name: name,
+                price: Number(price)
+            }
+        });
+
+        res.json(product);
+
+    } catch (error) {
+        res.status(500).json({
+            message: "Failed to add product."
+        });
+    }
+});
+
+// GET: Fetch Products
+app.get("/products", async (req, res) => {
+    try {
+        const products = await prisma.product.findMany();
+
+        res.json(products);
+
+    } catch (error) {
+        res.status(500).json({
+            message: "Failed to fetch products."
+        });
+    }
+});
+
+// Start Server
+app.listen(3000, () => {
+    console.log("Server running on port 3000");
+});
+```
+
+We also need to install CORS so that the React frontend can communicate with the backend.
+
+Run inside the backend folder:
+
+```bash
+npm install cors
+```
+
+## 11. Start the Backend
+
+Inside the backend folder:
+
+```bash
+npm start
+```
+
+The API will run at:
+
+```text
+http://localhost:3000
+```
+
+## 12. Connect React to the API
+
+Open the frontend folder.
+
+Replace the contents of `frontend/src/App.jsx` with:
+
+```jsx
+import { useEffect, useState } from "react";
+
+function App() {
+    const [products, setProducts] = useState([]);
+
+    const [name, setName] = useState("");
+    const [price, setPrice] = useState("");
+
+    // Fetch Products
+    async function getProducts() {
+        const response = await fetch("http://localhost:3000/products");
+
+        const data = await response.json();
+
+        setProducts(data);
+    }
+
+    // Add Product
+    async function addProduct(e) {
+        e.preventDefault();
+
+        await fetch("http://localhost:3000/products", {
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify({
+                name: name,
+                price: price
+            })
+        });
+
+        setName("");
+        setPrice("");
+
+        getProducts();
+    }
+
+    useEffect(() => {
+        getProducts();
+    }, []);
+
+    return (
+        <div>
+            <h1>Product List</h1>
+
+            <form onSubmit={addProduct}>
+                <input
+                    type="text"
+                    placeholder="Product name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                />
+
+                <input
+                    type="number"
+                    placeholder="Price"
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                />
+
+                <button type="submit">
+                    Add Product
+                </button>
+            </form>
+
+            <h2>Products</h2>
+
+            {products.map((product) => (
+                <div key={product.id}>
+                    <p>ID: {product.id}</p>
+                    <p>Name: {product.name}</p>
+                    <p>Price: {product.price}</p>
+                    <hr />
+                </div>
+            ))}
+        </div>
+    );
+}
+
+export default App;
+```
+
+## 13. Run the Project
+
+You need two terminals.
+
+Terminal 1 — Backend:
+
+```bash
+cd backend
+npm start
+```
+
+Terminal 2 — Frontend:
+
+```bash
+cd frontend
+npm run dev
+```
+
+Open the Vite URL in your browser:
+
+```text
+http://localhost:5173
+```
+
+You can now add products through React.
+
+The data will be sent to Express, saved using Prisma, and stored in SQLite.
+
+React will then fetch the updated product list from the API.
+
+## 14. Project Structure
+
+```text
+prisma_database_testing_use_with_api/
+│
+├── frontend/
+│   ├── src/
+│   │   ├── App.jsx
+│   │   └── main.jsx
+│   ├── package.json
+│   └── vite.config.js
+│
+└── backend/
+    ├── prisma/
+    │   ├── migrations/
+    │   └── schema.prisma
+    │
+    ├── generated/
+    │   └── prisma/
+    │
+    ├── server.js
+    ├── prisma.config.ts
+    ├── .env
+    ├── package.json
+    └── dev.db
+```
+
+Create a `.gitignore` in the main project folder:
+
+```text
+node_modules/
+.env
+dev.db
+backend/generated/
+frontend/dist/
+```
+
+Keep the Prisma schema and migration files in GitHub.
+
+## Summary
+
+The project has three main parts:
+
+**React + Vite:** Displays products and allows users to enter new products.
+
+**Express:** Creates API endpoints and receives requests from React.
+
+**Prisma + SQLite:** Saves and retrieves data from the database.
+
+React does not communicate directly with Prisma. It communicates with the Express API, and Express uses Prisma to access SQLite.
